@@ -1,0 +1,65 @@
+name: VpsFred
+
+on:
+  workflow_dispatch:
+
+jobs:
+  ssh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3600
+
+    steps:
+      - name: Install Tailscale
+        run: |
+          curl -fsSL https://tailscale.com/install.sh | sh
+
+      - name: Start Tailscale
+        run: |
+          sudo tailscale up \
+            --authkey=${{ secrets.TAILSCALE_AUTH_KEY }} \
+            --hostname=gh-linux-${{ github.run_id }}
+
+          for i in {1..10}; do
+            TSIP=$(tailscale ip -4)
+            [ -n "$TSIP" ] && break
+            sleep 5
+          done
+
+          if [ -z "$TSIP" ]; then
+            echo "Tailscale IP tidak dapat"
+            exit 1
+          fi
+
+          echo "TAILSCALE_IP=$TSIP" >> $GITHUB_ENV
+
+      - name: Setup SSH Access
+        run: |
+          sudo apt update
+          sudo apt install -y openssh-server
+          sudo systemctl enable ssh
+          sudo systemctl start ssh
+
+          PASS=$(openssl rand -base64 12)
+          echo "root:$PASS" | sudo chpasswd
+
+          echo "SSH_USER=root" >> $GITHUB_ENV
+          echo "SSH_PASS=$PASS" >> $GITHUB_ENV
+
+      - name: Show Vps Info
+        run: |
+          echo ""
+          echo "===VPS SUCCES CREATE==="
+          echo "Os     : Ubuntu"
+          echo "Host     : $TAILSCALE_IP"
+          echo "Port     : 22"
+          echo "User     : $SSH_USER"
+          echo "Password : $SSH_PASS"
+          echo "========================="
+          echo ""
+
+      - name: Keep Alive
+        run: |
+          while true; do
+            echo "[ $(date) ] Vps Active By Marno"
+            sleep 300
+          done
